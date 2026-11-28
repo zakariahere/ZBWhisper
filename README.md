@@ -1,0 +1,194 @@
+# ZBWhisper
+
+Local voice dictation and meeting notes for Windows. Hold `Ctrl` + `Win` in any app, speak
+English or French, let go: the text is typed where your cursor is. The speech model runs on
+your own CPU and nothing leaves the PC.
+
+![The dictation pill shown while you hold the shortcut](docs/screenshots/pill.png)
+
+![ZBWhisper Dictation page](docs/screenshots/dictation.png)
+
+Built with Tauri 2 (Rust core, React UI) on the `@zakaria/brand-kit` Systems in Motion identity.
+
+## What it does
+
+- **Dictation** in English and French. The language is detected automatically.
+- **Meetings**: records the microphone and what the speakers play, writes the transcript while
+  people talk, and can turn it into notes with a language model running on your machine.
+- **A personal dictionary** for the names and jargon the model mishears, learned from the fixes
+  you make.
+- **An opt-in training set**: keep your recordings next to their corrected text, ready for
+  fine-tuning the speech model later.
+- **Open models**, downloaded once and run offline.
+
+| Dictionary | Models |
+|---|---|
+| ![Dictionary page](docs/screenshots/dictionary.png) | ![Models page](docs/screenshots/models.png) |
+
+![Meetings page](docs/screenshots/meetings.png)
+
+## Status
+
+Version 0.1.1. Dictation is used daily and tested with a real voice. The rest is built but
+less proven:
+
+- Meetings have not been run through a real call yet. Notes need a local language model.
+- Cohere Transcribe is selectable but untested inside the app.
+- The dictation clean-up pass (removing "uh" and false starts) is untested.
+- The installer is not code-signed.
+
+## Requirements
+
+- Windows 11 (the UI uses the WebView2 runtime that ships with it).
+- Rust with the MSVC toolchain, Node.js and pnpm.
+- **The brand kit.** `@zakaria/brand-kit` is linked from a sibling folder, `../cvnext/brand-kit`,
+  and is not published. Without that folder the project does not build.
+
+## Run
+
+```powershell
+pnpm app
+```
+
+That starts Vite and the native shell together. First launch: open **Models** and download
+Parakeet (670 MB, one time). Then hold `Ctrl` + `Win` in any app and talk.
+
+| Command | What it does |
+|---|---|
+| `pnpm app` | Desktop app in development mode |
+| `pnpm dev` | UI only, in a browser, against a fake core with sample data |
+| `pnpm bundle` | Release build and NSIS installer (8 MB) under `src-tauri/target/release/bundle` |
+| `pnpm typecheck` | TypeScript check |
+| `cargo test` (in `src-tauri`) | Rust unit tests |
+
+`pnpm dev` accepts `?phase=recording` or `?phase=transcribing` to preview those states, and
+`/overlay.html` shows the dictation pill.
+
+Only one copy of the app runs at a time. Quit the installed one from the tray before
+starting `pnpm app`.
+
+## How it works
+
+![From key press to pasted text: keyboard hook, capture at 16 kHz, Parakeet on the CPU, dictionary rules and paste](docs/pipeline.png)
+
+1. **Shortcut.** A low-level keyboard hook watches for the chord in every app.
+2. **Capture.** The microphone is recorded and resampled to 16 kHz.
+3. **Speech model.** Parakeet runs on the CPU through ONNX Runtime. A 5.4 second dictation
+   takes about 220 ms.
+4. **Output.** Dictionary rules are applied, the text goes to the clipboard, a synthetic
+   `Ctrl`+`V` pastes it, and the previous clipboard content is put back.
+
+### The shortcut
+
+`Ctrl` + `Win` has no letter in it, and the standard Windows API for global shortcuts
+(`RegisterHotKey`) cannot register a chord made only of modifiers. ZBWhisper installs a
+`WH_KEYBOARD_LL` hook and tracks the chord itself:
+
+- If another key joins within 800 ms, you meant a longer shortcut (`Ctrl`+`Win`+arrow, for
+  example) and the recording is dropped.
+- A mask key is sent so that releasing `Win` does not open the Start menu.
+- Injected key events are ignored, so the app does not react to its own paste.
+
+The shortcut and its mode (hold to talk, or press to toggle) are yours to change under
+**Settings**. **Start with Windows** (Settings, installed app only) launches the app in the
+tray at sign-in, with no window. It is one value under the current user's `Run` registry
+key, which the uninstaller removes.
+
+## Models
+
+| Model | Size | Languages | Notes |
+|---|---|---|---|
+| [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (NVIDIA, CC-BY-4.0) | 670 MB | 25 European languages, detected automatically | Default. About 25× faster than real time on CPU. |
+| [Cohere Transcribe](https://huggingface.co/CohereLabs/cohere-transcribe-03-2026) (Apache-2.0) | 2.0 GB | 14 languages, EN or FR chosen by you | Larger and slower. |
+
+Both run on CPU through ONNX Runtime (`transcribe-rs`). The GPU is not used, on purpose:
+the models are fast enough without it.
+
+To check a model against real recordings (16 kHz mono 16-bit WAV), from `src-tauri`:
+
+```powershell
+$env:ZB_MODELS="$env:APPDATA\lu.zakaria.zbwhisper\models"; $env:ZB_WAVS='C:\path\a.wav;C:\path\b.wav'; cargo test smoke -- --ignored --nocapture
+```
+
+## Dictionary and training set
+
+The speech model mishears names and jargon ("Zakaria" came out as "the carrier"). The
+**Dictionary** holds rules of the form *when it writes X, write Y*, applied to every
+dictation and meeting transcript. A rule matches whole words, ignores case, and keeps a
+sentence-opening capital.
+
+The quick way to add a rule: under **History**, choose **Edit** on a dictation and fix it.
+ZBWhisper compares the two versions word by word, shows the replacements you made, and
+offers to remember each one. Rules are offered, never applied silently.
+
+**Keep my recordings** (Dictionary page, off by default) also stores each dictation's audio
+as a 16 kHz WAV next to a JSON file with the model's raw text, the corrected text, and
+whether you fixed it by hand. **Export manifest** writes `manifest.jsonl` in the layout
+NVIDIA NeMo fine-tunes from. Nothing is trained yet: this only collects the data.
+
+### Accuracy roadmap
+
+| Step | State |
+|---|---|
+| 1. Keep recordings with their text (opt-in) | Built |
+| 2. Learn dictionary rules from hand-made fixes | Built |
+| 3. Bias the decoder toward dictionary words while it listens | Not started |
+| 4. Fine-tune Parakeet on the collected set | Not started; needs hours of corrected audio |
+
+Only clips corrected by hand count as training labels. Training a model on its own
+uncorrected output would teach it its own mistakes.
+
+## Meeting notes
+
+Meetings record the microphone and, optionally, what the speakers play (WASAPI loopback).
+The transcript is written while people talk. Notes need a language model served over an
+OpenAI-compatible API on your machine; set it under **Settings → Language model**. With
+Ollama, for example:
+
+```powershell
+ollama pull qwen3:8b
+```
+
+## Good to know
+
+- **Bluetooth microphones wake up slowly.** A headset can take over half a second before it
+  sends any audio. Press, wait a beat, then speak, or a short dictation may come back as
+  "Nothing heard". From `src-tauri`, this prints the level of every microphone over four seconds:
+
+  ```powershell
+  cargo test mic_probe -- --ignored --nocapture
+  ```
+
+- **Data** lives in `%APPDATA%\lu.zakaria.zbwhisper` (settings, history, dictionary,
+  meetings, models, dataset).
+- **Closing the window** hides the app in the tray; the shortcut stays armed. Quit from the
+  tray icon.
+
+## Layout
+
+```
+src/                 React UI
+  pages/             Dictation, Meetings, Dictionary, Models, Settings
+  components/        SignalMeter (the five-path level meter), Markdown, controls
+  overlay.tsx        The always-on-top dictation pill
+  mock.ts            Fake core for the browser preview
+src-tauri/src/
+  audio.rs           Capture, loopback mixing, 16 kHz resampler
+  engine.rs          The loaded speech model
+  models.rs          Model catalog and downloader
+  hotkey.rs          Global shortcut: chord matcher + low-level keyboard hook
+  autostart.rs       Start with Windows (the Run registry key)
+  dictation.rs       Hotkey → record → transcribe → paste
+  dictionary.rs      Replacement rules, and learning them from a hand-made fix
+  dataset.rs         Kept recordings with their text, and the NeMo manifest
+  meetings.rs        Long recordings, transcribed as they arrive
+  llm.rs             OpenAI-compatible client for notes and cleanup
+  paste.rs           Clipboard and synthetic Ctrl+V
+  store.rs           Settings, history and meetings as JSON
+docs/                Screenshots and the pipeline figure used in this file
+```
+
+## Licence
+
+No licence has been chosen for this code yet. The speech models keep their own licences,
+listed in the table above.

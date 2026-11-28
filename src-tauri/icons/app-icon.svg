@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- ZBWhisper app icon: the ZB monogram on graphite, over the five signal paths. -->
+  <defs>
+    <clipPath id="tile"><rect width="1024" height="1024" rx="228"/></clipPath>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="#0b1018"/>
+  <g clip-path="url(#tile)" fill="none" stroke="#315cfd" stroke-width="5" opacity="0.5">
+    <path d="M-80 672H640L330 928H1104"/>
+    <path d="M-80 704H612L362 896H1104"/>
+    <path d="M-80 736H584L394 864H1104"/>
+    <path d="M-80 768H556L426 832H1104"/>
+  </g>
+  <rect x="2.5" y="2.5" width="1019" height="1019" rx="226" fill="none" stroke="#28354b" stroke-width="5"/>
+  <g transform="translate(152 252) scale(3.6)">
+    <path d="M0 0h112L98 18H13Z M123 0h45c30 0 38 32 17 45 26 14 16 55-17 55H44l16-20h104c17 0 17-23 0-23H80l16-20h66c14 0 14-19 0-19h-53Z" fill="#f5f7fb"/>
+    <path d="M68 24h25L34 100H9Z" fill="#0875ff"/>
+  </g>
+</svg>

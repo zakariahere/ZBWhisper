@@ -1,0 +1,67 @@
+[package]
+name = "zbwhisper"
+version = "0.1.1"
+description = "ZBWhisper — local voice dictation and meeting notes. Systems in Motion."
+authors = ["Zakaria Bouazza"]
+edition = "2021"
+rust-version = "1.85"
+
+[lib]
+name = "zbwhisper_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+log = "0.4"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+parking_lot = "0.12"
+
+# Audio capture + speech recognition
+cpal = "0.18"
+hound = "3.5"
+transcribe-rs = { version = "0.3", features = ["onnx"] }
+# transcribe-rs 0.3 is written against this exact release candidate; later RCs changed
+# the session API and Cargo would otherwise pick the newest one.
+ort = { version = "=2.0.0-rc.12", default-features = false }
+
+# Paste into the focused app
+arboard = "3"
+enigo = "0.6"
+
+# Model downloads + local LLM (OpenAI-compatible) calls
+reqwest = { version = "0.13", features = ["json", "stream"] }
+futures-util = "0.3"
+
+# The global shortcut is a low-level keyboard hook (modifier-only chords such as Ctrl+Win
+# are beyond RegisterHotKey). Same major version Tauri already pulls in.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_LibraryLoader",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+# "Start with Windows" is one value in the registry. Already in the tree through Tauri.
+winreg = "0.56"
+
+[profile.dev]
+# ONNX inference glue and the resampler are painfully slow unoptimised.
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true
