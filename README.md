@@ -39,7 +39,7 @@ less proven:
   been tried on a meeting.
 - The language-model clean-up pass for dictations is untested.
 - The installer is not code-signed.
-- The screenshots and the pipeline figure below were taken when Parakeet was the default.
+- The Dictation screenshot and the pipeline figure were made when Parakeet was the default.
 
 ## Requirements
 
@@ -118,6 +118,8 @@ Cohere Transcribe 2 can write a clean transcript by itself: no "uh" or "euh", no
 false starts. Turn it on under **Settings → Voice → Leave out fillers** (off by default). It
 costs no extra time, and it applies to dictations and meetings. The other two models write
 every word they hear, so the switch is disabled while one of them is selected.
+
+![The Voice settings, with the Leave out fillers switch turned on](docs/screenshots/fillers.png)
 
 | Switch off | Switch on |
 |---|---|
