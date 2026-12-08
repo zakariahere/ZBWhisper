@@ -154,7 +154,7 @@ export function SettingsPage({ data }: { data: AppData }) {
 
       <section className="group">
         <h2 className="group__title">Voice</h2>
-        <Row title="Spoken language" hint="Auto lets Parakeet decide sentence by sentence.">
+        <Row title="Spoken language" hint="Auto lets the model detect the language. For very short dictations a fixed language is more reliable.">
           <SegmentedControl
             label="Spoken language"
             value={settings.language}

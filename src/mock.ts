@@ -13,7 +13,7 @@ const settings: Settings = {
   hotkey: 'Ctrl+Super',
   hotkeyMode: 'hold',
   language: 'auto',
-  modelId: 'parakeet-v3',
+  modelId: 'cohere-transcribe-2',
   inputDevice: null,
   autoPaste: true,
   restoreClipboard: true,
@@ -26,6 +26,18 @@ const settings: Settings = {
 }
 
 const models: ModelInfo[] = [
+  {
+    id: 'cohere-transcribe-2',
+    name: 'Cohere Transcribe 2',
+    maker: 'Cohere',
+    tagline: 'Most accurate · detects the language by itself',
+    description:
+      'The December 2026 2B-parameter encoder-decoder. About a quarter fewer English errors than the first Cohere Transcribe, and it stays quiet on silence. Slower than Parakeet.',
+    license: 'Apache-2.0',
+    autoLanguage: true,
+    totalBytes: 1_404_711_296,
+    installed: true,
+  },
   {
     id: 'parakeet-v3',
     name: 'Parakeet TDT 0.6B v3',
@@ -42,9 +54,9 @@ const models: ModelInfo[] = [
     id: 'cohere-transcribe',
     name: 'Cohere Transcribe',
     maker: 'Cohere',
-    tagline: 'Most accurate · needs a fixed language',
+    tagline: 'First generation · needs a fixed language',
     description:
-      'A 2B-parameter encoder-decoder with the lowest published French error rate of the open models. Slower, and it cannot guess the language: pick EN or FR.',
+      'The March 2026 2B-parameter encoder-decoder. Slower than Parakeet, and it cannot guess the language: pick EN or FR.',
     license: 'Apache-2.0',
     autoLanguage: false,
     totalBytes: 1_994_857_346,

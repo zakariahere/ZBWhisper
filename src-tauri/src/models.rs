@@ -1,6 +1,6 @@
 //! The speech-model catalog and its downloader.
 //!
-//! Models are plain ONNX files fetched from Hugging Face into `<data>/models/<id>/`.
+//! Models are ONNX or GGUF files fetched from Hugging Face into `<data>/models/<id>/`.
 //! A `.complete` marker is written last, so a half-finished download never looks installed.
 
 use std::fs;
@@ -16,6 +16,8 @@ use serde::Serialize;
 pub enum EngineKind {
     Parakeet,
     Cohere,
+    /// Cohere Transcribe 2: one GGUF file run by transcribe.cpp, not ONNX Runtime.
+    Cohere2,
 }
 
 pub struct ModelSpec {
@@ -33,7 +35,22 @@ pub struct ModelSpec {
     pub files: &'static [(&'static str, u64)],
 }
 
+/// The first entry is the default of a fresh install (`Settings::default`).
 pub const CATALOG: &[ModelSpec] = &[
+    ModelSpec {
+        id: "cohere-transcribe-2",
+        name: "Cohere Transcribe 2",
+        maker: "Cohere",
+        tagline: "Most accurate · detects the language by itself",
+        description: "The December 2026 2B-parameter encoder-decoder. About a quarter fewer English \
+                      errors than the first Cohere Transcribe, and it stays quiet on silence. \
+                      Slower than Parakeet.",
+        license: "Apache-2.0",
+        engine: EngineKind::Cohere2,
+        auto_language: true,
+        repo: "handy-computer/cohere-transcribe-2.0-gguf",
+        files: &[("cohere-transcribe-2.0-Q4_K_M.gguf", 1_404_711_296)],
+    },
     ModelSpec {
         id: "parakeet-v3",
         name: "Parakeet TDT 0.6B v3",
@@ -56,9 +73,9 @@ pub const CATALOG: &[ModelSpec] = &[
         id: "cohere-transcribe",
         name: "Cohere Transcribe",
         maker: "Cohere",
-        tagline: "Most accurate · needs a fixed language",
-        description: "A 2B-parameter encoder-decoder with the lowest published French error rate of \
-                      the open models. Slower, and it cannot guess the language: pick EN or FR.",
+        tagline: "First generation · needs a fixed language",
+        description: "The March 2026 2B-parameter encoder-decoder. Slower than Parakeet, and it \
+                      cannot guess the language: pick EN or FR.",
         license: "Apache-2.0",
         engine: EngineKind::Cohere,
         auto_language: false,
@@ -205,4 +222,14 @@ pub fn delete(spec: &ModelSpec, models_root: &Path) -> Result<()> {
         fs::remove_dir_all(&dir)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_settings_pick_the_first_catalog_model() {
+        assert_eq!(crate::store::Settings::default().model_id, CATALOG[0].id);
+    }
 }

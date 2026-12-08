@@ -33,7 +33,7 @@ Version 0.1.1. Dictation is used daily and tested with a real voice. The rest is
 less proven:
 
 - Meetings have not been run through a real call yet. Notes need a local language model.
-- Cohere Transcribe is selectable but untested inside the app.
+- The first-generation Cohere Transcribe is selectable but untested inside the app.
 - The dictation clean-up pass (removing "uh" and false starts) is untested.
 - The installer is not code-signed.
 
@@ -51,7 +51,7 @@ pnpm app
 ```
 
 That starts Vite and the native shell together. First launch: open **Models** and download
-Parakeet (670 MB, one time). Then hold `Ctrl` + `Win` in any app and talk.
+Cohere Transcribe 2 (1.4 GB, one time). Then hold `Ctrl` + `Win` in any app and talk.
 
 | Command | What it does |
 |---|---|
@@ -73,8 +73,8 @@ starting `pnpm app`.
 
 1. **Shortcut.** A low-level keyboard hook watches for the chord in every app.
 2. **Capture.** The microphone is recorded and resampled to 16 kHz.
-3. **Speech model.** Parakeet runs on the CPU through ONNX Runtime. A 5.4 second dictation
-   takes about 220 ms.
+3. **Speech model.** Cohere Transcribe 2 runs on the CPU. Parakeet is the faster choice: with
+   it a 5.4 second dictation takes about 220 ms.
 4. **Output.** Dictionary rules are applied, the text goes to the clipboard, a synthetic
    `Ctrl`+`V` pastes it, and the previous clipboard content is put back.
 
@@ -98,11 +98,14 @@ key, which the uninstaller removes.
 
 | Model | Size | Languages | Notes |
 |---|---|---|---|
-| [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (NVIDIA, CC-BY-4.0) | 670 MB | 25 European languages, detected automatically | Default. About 25× faster than real time on CPU. |
-| [Cohere Transcribe](https://huggingface.co/CohereLabs/cohere-transcribe-03-2026) (Apache-2.0) | 2.0 GB | 14 languages, EN or FR chosen by you | Larger and slower. |
+| [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) (Apache-2.0) | 1.4 GB | 14 languages, detected automatically | Default. Lowest published error rate of the three. Slower than Parakeet. |
+| [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (NVIDIA, CC-BY-4.0) | 670 MB | 25 European languages, detected automatically | The fast one: about 25× faster than real time on CPU. |
+| [Cohere Transcribe](https://huggingface.co/CohereLabs/cohere-transcribe-03-2026) (Apache-2.0) | 2.0 GB | 14 languages, EN or FR chosen by you | First generation. Larger and slower. |
 
-Both run on CPU through ONNX Runtime (`transcribe-rs`). The GPU is not used, on purpose:
-the models are fast enough without it.
+Parakeet and the first Cohere run through ONNX Runtime (`transcribe-rs`). Cohere Transcribe 2
+is a 4-bit GGUF run by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)
+(`transcribe-cpp`), whose C++ library is compiled on the first build and needs CMake. All
+three run on the CPU. The GPU is not used, on purpose: the models are fast enough without it.
 
 To check a model against real recordings (16 kHz mono 16-bit WAV), from `src-tauri`:
 

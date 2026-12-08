@@ -41,7 +41,7 @@ impl Default for Settings {
             hotkey: "Ctrl+Super".into(),
             hotkey_mode: "hold".into(),
             language: "auto".into(),
-            model_id: "parakeet-v3".into(),
+            model_id: "cohere-transcribe-2".into(),
             input_device: None,
             auto_paste: true,
             restore_clipboard: true,

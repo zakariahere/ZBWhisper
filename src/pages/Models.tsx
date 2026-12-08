@@ -34,8 +34,7 @@ export function Models({ data }: { data: AppData }) {
           Open speech models,
         </DisplayHeadline>
         <p className="page__lead">
-          Models are downloaded once from Hugging Face and then run offline through ONNX Runtime. No audio or text
-          is sent anywhere.
+          Models are downloaded once from Hugging Face and then run offline. No audio or text is sent anywhere.
         </p>
       </header>
 

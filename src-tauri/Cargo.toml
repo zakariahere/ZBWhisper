@@ -40,6 +40,9 @@ enigo = "0.6"
 # Model downloads + local LLM (OpenAI-compatible) calls
 reqwest = { version = "0.13", features = ["json", "stream"] }
 futures-util = "0.3"
+# Cohere Transcribe 2 (GGUF on ggml), CPU only: the default feature is Metal, for Apple.
+# The first build compiles the C++ library and needs CMake.
+transcribe-cpp = { version = "0.6", default-features = false }
 
 # The global shortcut is a low-level keyboard hook (modifier-only chords such as Ctrl+Win
 # are beyond RegisterHotKey). Same major version Tauri already pulls in.

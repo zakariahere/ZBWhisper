@@ -1,9 +1,11 @@
 //! The loaded speech model. One trait object, whichever engine is behind it.
 
 use std::path::Path;
+use std::sync::Once;
 use std::time::Instant;
 
 use anyhow::{anyhow, Result};
+use transcribe_cpp::{Model, RunOptions, Session, TimestampKind};
 use transcribe_rs::onnx::cohere::CohereModel;
 use transcribe_rs::onnx::parakeet::ParakeetModel;
 use transcribe_rs::onnx::Quantization;
@@ -21,8 +23,19 @@ const SILENCE_RMS: f32 = 0.0015;
 
 pub struct Engine {
     pub model_id: String,
-    kind: EngineKind,
-    model: Box<dyn SpeechModel>,
+    backend: Backend,
+}
+
+/// The two inference runtimes behind the catalog.
+enum Backend {
+    /// ONNX Runtime through transcribe-rs.
+    Onnx {
+        model: Box<dyn SpeechModel>,
+        /// The model cannot detect the language and needs one named.
+        fixed_language: bool,
+    },
+    /// ggml through transcribe.cpp. The session keeps its model alive.
+    Ggml(Session),
 }
 
 impl Engine {
@@ -32,18 +45,31 @@ impl Engine {
             return Err(anyhow!("{} is not downloaded yet", spec.name));
         }
         let started = Instant::now();
-        let model: Box<dyn SpeechModel> = match spec.engine {
-            EngineKind::Parakeet => Box::new(
-                ParakeetModel::load(&dir, &Quantization::Int8)
-                    .map_err(|e| anyhow!("loading {}: {e}", spec.name))?,
-            ),
-            EngineKind::Cohere => Box::new(
-                CohereModel::load(&dir, &Quantization::Int4)
-                    .map_err(|e| anyhow!("loading {}: {e}", spec.name))?,
-            ),
+        let failed = |e: &dyn std::fmt::Display| anyhow!("loading {}: {e}", spec.name);
+        let backend = match spec.engine {
+            EngineKind::Parakeet => Backend::Onnx {
+                model: Box::new(
+                    ParakeetModel::load(&dir, &Quantization::Int8).map_err(|e| failed(&e))?,
+                ),
+                fixed_language: false,
+            },
+            EngineKind::Cohere => Backend::Onnx {
+                model: Box::new(
+                    CohereModel::load(&dir, &Quantization::Int4).map_err(|e| failed(&e))?,
+                ),
+                fixed_language: true,
+            },
+            EngineKind::Cohere2 => {
+                // Without this the native library writes its own lines to stderr.
+                static NATIVE_LOG: Once = Once::new();
+                NATIVE_LOG.call_once(transcribe_cpp::init_logging);
+                let (file, _) = spec.files[0];
+                let model = Model::load(dir.join(file)).map_err(|e| failed(&e))?;
+                Backend::Ggml(model.session().map_err(|e| failed(&e))?)
+            }
         };
         log::info!("loaded {} in {:?}", spec.id, started.elapsed());
-        Ok(Self { model_id: spec.id.into(), kind: spec.engine, model })
+        Ok(Self { model_id: spec.id.into(), backend })
     }
 
     /// Transcribe 16 kHz mono audio. `language` is `auto`, `en` or `fr`.
@@ -52,32 +78,57 @@ impl Engine {
             return Ok(String::new());
         }
 
-        let options = TranscribeOptions {
-            language: match (self.kind, language) {
-                // Parakeet detects the language itself and ignores hints.
-                (EngineKind::Parakeet, _) => None,
-                // Cohere cannot detect: an unset language means English.
-                (EngineKind::Cohere, "auto") => Some("en".into()),
-                (EngineKind::Cohere, lang) => Some(lang.into()),
-            },
-            ..Default::default()
+        let text = match &mut self.backend {
+            Backend::Onnx { model, fixed_language } => {
+                let options = TranscribeOptions {
+                    language: match (*fixed_language, language) {
+                        // Parakeet detects the language itself and ignores hints.
+                        (false, _) => None,
+                        // The first Cohere cannot detect: an unset language means English.
+                        (true, "auto") => Some("en".into()),
+                        (true, lang) => Some(lang.into()),
+                    },
+                    ..Default::default()
+                };
+
+                if samples.len() <= SINGLE_PASS_SECS * TARGET_RATE as usize {
+                    model.transcribe(samples, &options)
+                } else {
+                    let config = EnergyAdaptiveConfig {
+                        target_chunk_secs: 24.0,
+                        search_window_secs: 4.0,
+                        padding_secs: 0.25,
+                        min_chunk_secs: 1.0,
+                        ..Default::default()
+                    };
+                    EnergyAdaptiveChunked::new(config, options).transcribe(model.as_mut(), samples)
+                }
+                .map_err(|e| anyhow!("transcription failed: {e}"))?
+                .text
+            }
+            // transcribe.cpp splits audio over 35 s at quiet points by itself.
+            Backend::Ggml(session) => {
+                let options = RunOptions {
+                    // Word timing runs two extra heads the app has no use for.
+                    timestamps: TimestampKind::None,
+                    language: (language != "auto").then(|| language.to_string()),
+                    ..Default::default()
+                };
+                match session.run(samples, &options) {
+                    Ok(transcript) => transcript.text,
+                    // A decode cut short at the token budget still carries what it got.
+                    Err(e) => match e.partial().filter(|p| !p.text.trim().is_empty()) {
+                        Some(partial) => {
+                            log::warn!("transcript may be incomplete: {e}");
+                            partial.text.clone()
+                        }
+                        None => return Err(anyhow!("transcription failed: {e}")),
+                    },
+                }
+            }
         };
 
-        let result = if samples.len() <= SINGLE_PASS_SECS * TARGET_RATE as usize {
-            self.model.transcribe(samples, &options)
-        } else {
-            let config = EnergyAdaptiveConfig {
-                target_chunk_secs: 24.0,
-                search_window_secs: 4.0,
-                padding_secs: 0.25,
-                min_chunk_secs: 1.0,
-                ..Default::default()
-            };
-            EnergyAdaptiveChunked::new(config, options).transcribe(self.model.as_mut(), samples)
-        }
-        .map_err(|e| anyhow!("transcription failed: {e}"))?;
-
-        Ok(tidy(&result.text))
+        Ok(tidy(&text))
     }
 }
 
@@ -103,13 +154,13 @@ mod tests {
     ///
     ///   ZB_MODELS=<models dir> ZB_WAVS="a.wav;b.wav" cargo test smoke -- --ignored --nocapture
     ///
-    /// The WAVs must be 16 kHz mono 16-bit. `ZB_MODEL` picks the model (default parakeet-v3),
+    /// The WAVs must be 16 kHz mono 16-bit. `ZB_MODEL` picks the model (default cohere-transcribe-2),
     /// `ZB_LANG` the language (default auto).
     #[test]
     #[ignore]
     fn smoke() {
         let root = std::path::PathBuf::from(std::env::var("ZB_MODELS").expect("set ZB_MODELS"));
-        let id = std::env::var("ZB_MODEL").unwrap_or_else(|_| "parakeet-v3".into());
+        let id = std::env::var("ZB_MODEL").unwrap_or_else(|_| "cohere-transcribe-2".into());
         let lang = std::env::var("ZB_LANG").unwrap_or_else(|_| "auto".into());
         let spec = crate::models::spec(&id).expect("known model id");
 
