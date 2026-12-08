@@ -5,7 +5,7 @@ use std::sync::Once;
 use std::time::Instant;
 
 use anyhow::{anyhow, Result};
-use transcribe_cpp::{Model, RunOptions, Session, TimestampKind};
+use transcribe_cpp::{Model, RunOptions, Session, TimestampKind, TranscriptStyle};
 use transcribe_rs::onnx::cohere::CohereModel;
 use transcribe_rs::onnx::parakeet::ParakeetModel;
 use transcribe_rs::onnx::Quantization;
@@ -72,8 +72,10 @@ impl Engine {
         Ok(Self { model_id: spec.id.into(), backend })
     }
 
-    /// Transcribe 16 kHz mono audio. `language` is `auto`, `en` or `fr`.
-    pub fn transcribe(&mut self, samples: &[f32], language: &str) -> Result<String> {
+    /// Transcribe 16 kHz mono audio. `language` is `auto`, `en` or `fr`. `drop_fillers`
+    /// asks for a transcript without fillers and false starts; only models whose spec
+    /// says `can_drop_fillers` act on it.
+    pub fn transcribe(&mut self, samples: &[f32], language: &str, drop_fillers: bool) -> Result<String> {
         if samples.len() < TARGET_RATE as usize / 4 || rms(samples) < SILENCE_RMS {
             return Ok(String::new());
         }
@@ -112,6 +114,11 @@ impl Engine {
                     // Word timing runs two extra heads the app has no use for.
                     timestamps: TimestampKind::None,
                     language: (language != "auto").then(|| language.to_string()),
+                    transcript_style: if drop_fillers {
+                        TranscriptStyle::Clean
+                    } else {
+                        TranscriptStyle::Default
+                    },
                     ..Default::default()
                 };
                 match session.run(samples, &options) {
@@ -155,13 +162,14 @@ mod tests {
     ///   ZB_MODELS=<models dir> ZB_WAVS="a.wav;b.wav" cargo test smoke -- --ignored --nocapture
     ///
     /// The WAVs must be 16 kHz mono 16-bit. `ZB_MODEL` picks the model (default cohere-transcribe-2),
-    /// `ZB_LANG` the language (default auto).
+    /// `ZB_LANG` the language (default auto), `ZB_CLEAN=1` asks for a transcript without fillers.
     #[test]
     #[ignore]
     fn smoke() {
         let root = std::path::PathBuf::from(std::env::var("ZB_MODELS").expect("set ZB_MODELS"));
         let id = std::env::var("ZB_MODEL").unwrap_or_else(|_| "cohere-transcribe-2".into());
         let lang = std::env::var("ZB_LANG").unwrap_or_else(|_| "auto".into());
+        let clean = std::env::var("ZB_CLEAN").is_ok_and(|v| v == "1");
         let spec = crate::models::spec(&id).expect("known model id");
 
         if !spec.is_installed(&root) {
@@ -183,7 +191,7 @@ mod tests {
             let samples = transcribe_rs::audio::read_wav_samples(Path::new(wav)).expect("readable wav");
             let secs = samples.len() as f32 / TARGET_RATE as f32;
             let started = Instant::now();
-            let text = engine.transcribe(&samples, &lang).expect("transcribes");
+            let text = engine.transcribe(&samples, &lang, clean).expect("transcribes");
             let took = started.elapsed().as_secs_f32();
             println!("\n{wav}\n  {secs:.1}s audio in {took:.2}s ({:.0}x real time)\n  → {text}", secs / took);
             assert!(!text.is_empty(), "no text for {wav}");

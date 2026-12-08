@@ -26,7 +26,8 @@ pub struct Sample {
     pub text: String,
     /// The user edited this one by hand, so its text is trustworthy.
     pub corrected: bool,
-    /// A language model reworded it, so the text may not match the audio word for word.
+    /// The speech model dropped the fillers or a language model reworded it, so the text
+    /// may not match the audio word for word.
     pub cleaned: bool,
 }
 

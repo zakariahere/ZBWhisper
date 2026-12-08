@@ -85,6 +85,11 @@ export function SettingsPage({ data }: { data: AppData }) {
 
   const modelChoices = llmModels ?? (settings.llmModel ? [settings.llmModel] : [])
 
+  // Dropping fillers is something the speech model does itself, and not every model can.
+  const speechModel = data.models.find((m) => m.id === settings.modelId)
+  const canDropFillers = speechModel?.canDropFillers ?? false
+  const fillerModels = data.models.filter((m) => m.canDropFillers).map((m) => m.name)
+
   return (
     <div className="page">
       <header className="page__head">
@@ -164,6 +169,21 @@ export function SettingsPage({ data }: { data: AppData }) {
               { value: 'en', label: 'English' },
               { value: 'fr', label: 'Français' },
             ]}
+          />
+        </Row>
+        <Row
+          title="Leave out fillers"
+          hint={
+            canDropFillers
+              ? 'The speech model skips uh, um, repeats and false starts as it writes. No extra wait.'
+              : `${speechModel?.name ?? 'This model'} writes every word it hears. Only ${fillerModels.join(' and ')} can skip fillers.`
+          }
+        >
+          <Switch
+            label="Leave out fillers and false starts"
+            checked={canDropFillers && settings.dropFillers}
+            disabled={!canDropFillers}
+            onChange={(v) => update({ dropFillers: v })}
           />
         </Row>
         <Row title="Microphone" hint="Follows the Windows default unless you pin one.">

@@ -12,7 +12,8 @@ Built with Tauri 2 (Rust core, React UI) on the `@zakaria/brand-kit` Systems in 
 
 ## What it does
 
-- **Dictation** in English and French. The language is detected automatically.
+- **Dictation** in English and French. The language is detected automatically, and Cohere
+  Transcribe 2 can leave out the fillers ("uh", repeats, false starts) as it writes.
 - **Meetings**: records the microphone and what the speakers play, writes the transcript while
   people talk, and can turn it into notes with a language model running on your machine.
 - **A personal dictionary** for the names and jargon the model mishears, learned from the fixes
@@ -126,7 +127,8 @@ offers to remember each one. Rules are offered, never applied silently.
 
 **Keep my recordings** (Dictionary page, off by default) also stores each dictation's audio
 as a 16 kHz WAV next to a JSON file with the model's raw text, the corrected text, and
-whether you fixed it by hand. **Export manifest** writes `manifest.jsonl` in the layout
+whether you fixed it by hand. Dictations made with **Leave out fillers** on are marked
+`cleaned`, because their text no longer matches the audio word for word. **Export manifest** writes `manifest.jsonl` in the layout
 NVIDIA NeMo fine-tunes from. Nothing is trained yet: this only collects the data.
 
 ### Accuracy roadmap

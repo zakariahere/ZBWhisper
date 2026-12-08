@@ -30,6 +30,8 @@ pub struct ModelSpec {
     pub engine: EngineKind,
     /// Detects the spoken language by itself.
     pub auto_language: bool,
+    /// Can leave out fillers, repeats and false starts by itself (a "clean" transcript).
+    pub can_drop_fillers: bool,
     pub repo: &'static str,
     /// (file name, size in bytes)
     pub files: &'static [(&'static str, u64)],
@@ -48,6 +50,7 @@ pub const CATALOG: &[ModelSpec] = &[
         license: "Apache-2.0",
         engine: EngineKind::Cohere2,
         auto_language: true,
+        can_drop_fillers: true,
         repo: "handy-computer/cohere-transcribe-2.0-gguf",
         files: &[("cohere-transcribe-2.0-Q4_K_M.gguf", 1_404_711_296)],
     },
@@ -61,6 +64,7 @@ pub const CATALOG: &[ModelSpec] = &[
         license: "CC-BY-4.0",
         engine: EngineKind::Parakeet,
         auto_language: true,
+        can_drop_fillers: false,
         repo: "istupakov/parakeet-tdt-0.6b-v3-onnx",
         files: &[
             ("encoder-model.int8.onnx", 652_183_999),
@@ -79,6 +83,7 @@ pub const CATALOG: &[ModelSpec] = &[
         license: "Apache-2.0",
         engine: EngineKind::Cohere,
         auto_language: false,
+        can_drop_fillers: false,
         repo: "cstr/cohere-transcribe-onnx-int4",
         files: &[
             ("cohere-encoder.int4.onnx", 6_153_388),
@@ -116,6 +121,7 @@ pub struct ModelInfo {
     pub description: String,
     pub license: String,
     pub auto_language: bool,
+    pub can_drop_fillers: bool,
     pub total_bytes: u64,
     pub installed: bool,
 }
@@ -131,6 +137,7 @@ pub fn list(models_root: &Path) -> Vec<ModelInfo> {
             description: m.description.into(),
             license: m.license.into(),
             auto_language: m.auto_language,
+            can_drop_fillers: m.can_drop_fillers,
             total_bytes: m.total_bytes(),
             installed: m.is_installed(models_root),
         })
@@ -231,5 +238,14 @@ mod tests {
     #[test]
     fn default_settings_pick_the_first_catalog_model() {
         assert_eq!(crate::store::Settings::default().model_id, CATALOG[0].id);
+    }
+
+    /// The engine only passes the transcript style to transcribe.cpp, so a model on
+    /// another runtime that claimed the feature would show a switch that does nothing.
+    #[test]
+    fn only_transcribe_cpp_models_claim_to_drop_fillers() {
+        for m in CATALOG {
+            assert!(!m.can_drop_fillers || m.engine == EngineKind::Cohere2, "{}", m.id);
+        }
     }
 }

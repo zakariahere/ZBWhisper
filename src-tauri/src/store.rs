@@ -18,6 +18,8 @@ pub struct Settings {
     /// `auto`, `en` or `fr`.
     pub language: String,
     pub model_id: String,
+    /// Have the speech model leave out fillers, repeats and false starts, if it can.
+    pub drop_fillers: bool,
     /// Input device name; `None` follows the Windows default.
     pub input_device: Option<String>,
     pub auto_paste: bool,
@@ -42,6 +44,7 @@ impl Default for Settings {
             hotkey_mode: "hold".into(),
             language: "auto".into(),
             model_id: "cohere-transcribe-2".into(),
+            drop_fillers: false,
             input_device: None,
             auto_paste: true,
             restore_clipboard: true,

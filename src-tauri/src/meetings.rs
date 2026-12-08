@@ -83,7 +83,7 @@ pub fn start(app: &AppHandle, title: Option<String>) -> Result<Meeting> {
         let (app, stop, buffer, meeting) = (app.clone(), stop.clone(), capture.buffer(), meeting.clone());
         thread::Builder::new()
             .name("zb-meeting".into())
-            .spawn(move || transcribe_loop(app, stop, buffer, meeting, settings.language))?
+            .spawn(move || transcribe_loop(app, stop, buffer, meeting, settings.language, settings.drop_fillers))?
     };
 
     *state.meeting.lock() = Some(ActiveMeeting { id: meeting.id.clone(), stop, capture, _worker: worker });
@@ -107,6 +107,7 @@ fn transcribe_loop(
     buffer: Arc<Mutex<Vec<f32>>>,
     mut meeting: Meeting,
     language: String,
+    drop_fillers: bool,
 ) {
     let state = app.state::<AppState>();
     let started = Instant::now();
@@ -141,7 +142,7 @@ fn transcribe_loop(
                 consumed += chunk.len();
                 let end = consumed as f32 / RATE as f32;
                 let text = match state.engine.lock().as_mut() {
-                    Some(engine) => engine.transcribe(&chunk, &language),
+                    Some(engine) => engine.transcribe(&chunk, &language, drop_fillers),
                     None => Err(anyhow!("the speech model was unloaded")),
                 };
                 match text {

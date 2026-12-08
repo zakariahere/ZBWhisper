@@ -9,6 +9,7 @@ export interface Settings {
   hotkeyMode: 'hold' | 'toggle'
   language: 'auto' | 'en' | 'fr'
   modelId: string
+  dropFillers: boolean
   inputDevice: string | null
   autoPaste: boolean
   restoreClipboard: boolean
@@ -34,6 +35,7 @@ export interface ModelInfo {
   description: string
   license: string
   autoLanguage: boolean
+  canDropFillers: boolean
   totalBytes: number
   installed: boolean
 }

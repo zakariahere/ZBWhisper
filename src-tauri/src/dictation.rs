@@ -115,7 +115,7 @@ fn finish(app: &AppHandle, capture: Capture) {
         let mut engine = state.engine.lock();
         match engine.as_mut() {
             Some(engine) => engine
-                .transcribe(&samples, &settings.language)
+                .transcribe(&samples, &settings.language, settings.drop_fillers)
                 .map(|text| (text, engine.model_id.clone())),
             None => Err(anyhow::anyhow!("the speech model is not loaded")),
         }
@@ -143,7 +143,9 @@ fn finish(app: &AppHandle, capture: Capture) {
         (fixed, dictionary::vocabulary(&rules))
     };
 
-    let mut cleaned = false;
+    // Either kind of cleanup leaves text that no longer matches the audio word for word.
+    let mut cleaned =
+        settings.drop_fillers && crate::models::spec(&model_id).is_some_and(|m| m.can_drop_fillers);
     if settings.cleanup_with_llm {
         // Cleanup is a nicety: if the language model is down, the text still gets typed.
         match tauri::async_runtime::block_on(llm::chat(&settings, &llm::cleanup_system(&vocabulary), &text, 20)) {
