@@ -274,5 +274,10 @@ docs/                Screenshots and the pipeline figure used in this file
 
 ## Licence
 
-No licence has been chosen for this code yet. The speech models keep their own licences,
-listed in the table above.
+Copyright (c) 2026 Zakaria Bouazza. The code is published under the
+[PolyForm Strict License 1.0.0](LICENSE.md): you may read it and use it for personal and
+other non-commercial purposes, but not change it, build on it, or redistribute it. This is
+source-available, not open source. For anything else, ask.
+
+The speech models and the libraries ZBWhisper uses keep their own licences (the models'
+are listed in the table above).
