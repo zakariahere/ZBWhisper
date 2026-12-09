@@ -40,6 +40,8 @@ enigo = "0.6"
 # Model downloads + local LLM (OpenAI-compatible) calls
 reqwest = { version = "0.13", features = ["json", "stream"] }
 futures-util = "0.3"
+# The phone app's endpoint. One request at a time, on its own thread, like the rest of the core.
+tiny_http = "0.12"
 # Cohere Transcribe 2 (GGUF on ggml), CPU only: the default feature is Metal, for Apple.
 # The first build compiles the C++ library and needs CMake.
 transcribe-cpp = { version = "0.6", default-features = false }

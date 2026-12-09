@@ -19,6 +19,9 @@ export interface Settings {
   llmApiKey: string
   meetingCaptureSystem: boolean
   keepAudio: boolean
+  phoneAccess: boolean
+  phonePort: number
+  phoneKey: string
 }
 
 export interface EngineStatus {
@@ -52,6 +55,8 @@ export interface HistoryEntry {
   rawText: string
   corrected: boolean
   hasAudio: boolean
+  /** `phone` for a dictation sent by the phone app; absent for one made on this PC. */
+  source?: 'phone'
 }
 
 export interface Rule {
@@ -118,6 +123,16 @@ export interface AutostartStatus {
   available: boolean
 }
 
+/** The endpoint the phone app talks to. */
+export interface PhoneStatus {
+  running: boolean
+  /** What to type in the phone app, e.g. `http://100.101.102.103:8765`. */
+  address: string | null
+  /** Tailscale is up on this PC. */
+  tailscale: boolean
+  error: string | null
+}
+
 export interface PhaseEvent {
   phase: Phase
   notice: string | null
@@ -162,6 +177,8 @@ export const api = {
   llmModels: (settings: Settings) => invoke<string[]>('llm_models', { settings }),
   autostartStatus: () => invoke<AutostartStatus>('autostart_status'),
   autostartSet: (enabled: boolean) => invoke<AutostartStatus>('autostart_set', { enabled }),
+  phoneStatus: () => invoke<PhoneStatus>('phone_status'),
+  phoneNewKey: () => invoke<Settings>('phone_new_key'),
 }
 
 /** Subscribe to a core event; returns the unsubscribe function for a React effect. */

@@ -204,6 +204,7 @@ export function Dictation({ data }: { data: AppData }) {
                     <p>{h.text}</p>
                   )}
                   <small>
+                    {h.source === 'phone' && 'From the phone · '}
                     {h.words} words · {(h.audioMs / 1000).toFixed(1)} s spoken · written in {h.transcribeMs} ms
                     {h.corrected && ' · fixed by you'}
                     {h.hasAudio && ' · recording kept'}

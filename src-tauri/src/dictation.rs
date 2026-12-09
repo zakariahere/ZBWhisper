@@ -109,25 +109,57 @@ fn finish(app: &AppHandle, capture: Capture) {
 
     set_phase(app, "transcribing", None);
     let settings = state.settings.lock().clone();
-    let started = Instant::now();
-
-    let transcribed = {
-        let mut engine = state.engine.lock();
-        match engine.as_mut() {
-            Some(engine) => engine
-                .transcribe(&samples, &settings.language, settings.drop_fillers)
-                .map(|text| (text, engine.model_id.clone())),
-            None => Err(anyhow::anyhow!("the speech model is not loaded")),
-        }
-    };
-    let transcribe_ms = started.elapsed().as_millis() as u64;
-
-    let (raw_text, model_id) = match transcribed {
-        Ok(pair) => pair,
+    let done = match transcribe(app, &samples) {
+        Ok(Some(done)) => done,
+        Ok(None) => return flash(app, "Nothing heard — check the microphone."),
         Err(e) => return flash(app, &format!("{e:#}")),
     };
+
+    let delivered = if settings.auto_paste {
+        paste::paste(&done.text, settings.restore_clipboard)
+    } else {
+        paste::copy(&done.text)
+    };
+    record(app, done, &samples, "");
+
+    match delivered {
+        Ok(()) => {
+            set_phase(app, "idle", None);
+            hide_overlay(app);
+        }
+        // The text is safe in the history even if the paste failed.
+        Err(e) => flash(app, &format!("Transcribed, but could not paste: {e:#}")),
+    }
+}
+
+/// A recording turned into text, before it is kept anywhere.
+pub struct Transcribed {
+    pub text: String,
+    pub raw_text: String,
+    pub model_id: String,
+    pub audio_ms: u64,
+    pub transcribe_ms: u64,
+    /// The text no longer matches the audio word for word.
+    pub cleaned: bool,
+}
+
+/// Speech model, personal dictionary, then the optional language-model cleanup. Shared by
+/// the shortcut and the phone. `None` means the recording held no speech.
+pub fn transcribe(app: &AppHandle, samples: &[f32]) -> anyhow::Result<Option<Transcribed>> {
+    let state = app.state::<AppState>();
+    let settings = state.settings.lock().clone();
+    let audio_ms = samples.len() as u64 * 1000 / TARGET_RATE as u64;
+    let started = Instant::now();
+
+    let (raw_text, model_id) = {
+        let mut engine = state.engine.lock();
+        let engine = engine.as_mut().ok_or_else(|| anyhow::anyhow!("the speech model is not loaded"))?;
+        let text = engine.transcribe(samples, &settings.language, settings.drop_fillers)?;
+        (text, engine.model_id.clone())
+    };
+    let transcribe_ms = started.elapsed().as_millis() as u64;
     if raw_text.is_empty() {
-        return flash(app, "Nothing heard — check the microphone.");
+        return Ok(None);
     }
 
     // The personal dictionary: fix what the model is known to get wrong.
@@ -156,42 +188,44 @@ fn finish(app: &AppHandle, capture: Capture) {
             Err(e) => log::warn!("cleanup skipped: {e:#}"),
         }
     }
+    Ok(Some(Transcribed { text, raw_text, model_id, audio_ms, transcribe_ms, cleaned }))
+}
 
-    let delivered = if settings.auto_paste {
-        paste::paste(&text, settings.restore_clipboard)
-    } else {
-        paste::copy(&text)
-    };
-
+/// Put a dictation in the history and, if the user opted in, its audio in the training set.
+/// `source` is `phone` for the phone app, empty for this PC.
+pub fn record(app: &AppHandle, done: Transcribed, samples: &[f32], source: &str) -> HistoryEntry {
+    let state = app.state::<AppState>();
+    let keep_audio = state.settings.lock().keep_audio;
     let id = uuid::Uuid::new_v4().to_string();
     let created_at = chrono::Local::now().to_rfc3339();
     // Opt-in: keep the recording next to its text, for a future fine-tune.
-    let has_audio = settings.keep_audio && {
+    let has_audio = keep_audio && {
         let sample = Sample {
             id: id.clone(),
             created_at: created_at.clone(),
-            audio_ms,
-            model_id: model_id.clone(),
-            raw_text: raw_text.clone(),
-            text: text.clone(),
+            audio_ms: done.audio_ms,
+            model_id: done.model_id.clone(),
+            raw_text: done.raw_text.clone(),
+            text: done.text.clone(),
             corrected: false,
-            cleaned,
+            cleaned: done.cleaned,
         };
-        dataset::save(&state.paths.dataset(), &sample, &samples)
+        dataset::save(&state.paths.dataset(), &sample, samples)
             .inspect_err(|e| log::warn!("recording not kept: {e:#}"))
             .is_ok()
     };
     let entry = HistoryEntry {
         id,
-        words: store::count_words(&text),
-        text,
+        words: store::count_words(&done.text),
+        text: done.text,
         created_at,
-        audio_ms,
-        transcribe_ms,
-        model_id,
-        raw_text,
+        audio_ms: done.audio_ms,
+        transcribe_ms: done.transcribe_ms,
+        model_id: done.model_id,
+        raw_text: done.raw_text,
         corrected: false,
         has_audio,
+        source: source.to_string(),
     };
     {
         let mut history = state.history.lock();
@@ -201,16 +235,8 @@ fn finish(app: &AppHandle, capture: Capture) {
             log::warn!("history not saved: {e:#}");
         }
     }
-    let _ = app.emit("history-added", entry);
-
-    match delivered {
-        Ok(()) => {
-            set_phase(app, "idle", None);
-            hide_overlay(app);
-        }
-        // The text is safe in the history even if the paste failed.
-        Err(e) => flash(app, &format!("Transcribed, but could not paste: {e:#}")),
-    }
+    let _ = app.emit("history-added", entry.clone());
+    entry
 }
 
 pub fn set_phase(app: &AppHandle, phase: &str, notice: Option<String>) {

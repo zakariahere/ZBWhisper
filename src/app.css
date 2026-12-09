@@ -290,6 +290,13 @@ kbd {
 .hotkey--capturing { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 .hotkey--capturing span { font-size: var(--bk-text-small); color: var(--accent); }
 
+.phone { display: grid; gap: 14px; padding: 6px 0 4px; }
+.phone .bk-callout { width: 100%; }
+.phone__pair { display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 10px 20px; margin: 0; }
+.phone__pair dt { font-size: var(--bk-text-small); color: var(--text-muted); }
+.phone__pair dd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.phone__pair code { font-family: var(--mono); font-size: var(--bk-text-ui); user-select: all; }
+
 .llm { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 4px 0 18px; }
 .llm__row { display: flex; grid-column: 1 / -1; align-items: flex-end; gap: 14px; }
 .llm__row .bk-field { flex: 1; }

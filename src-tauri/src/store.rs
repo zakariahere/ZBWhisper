@@ -34,6 +34,11 @@ pub struct Settings {
     pub meeting_capture_system: bool,
     /// Keep each dictation's audio with its text, as a training set. Off unless asked for.
     pub keep_audio: bool,
+    /// Serve dictation to the phone app over Tailscale. Off unless asked for.
+    pub phone_access: bool,
+    pub phone_port: u16,
+    /// The phone sends this key with every request. Made when phone access is first turned on.
+    pub phone_key: String,
 }
 
 impl Default for Settings {
@@ -54,6 +59,9 @@ impl Default for Settings {
             llm_api_key: String::new(),
             meeting_capture_system: true,
             keep_audio: false,
+            phone_access: false,
+            phone_port: 8765,
+            phone_key: String::new(),
         }
     }
 }
@@ -79,6 +87,9 @@ pub struct HistoryEntry {
     /// The recording was kept in the training set.
     #[serde(default)]
     pub has_audio: bool,
+    /// `phone` for a dictation sent by the phone app; empty for one made on this PC.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

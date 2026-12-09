@@ -46,6 +46,10 @@ pub struct AppState {
     pub dictation: Mutex<Option<Sender<Command>>>,
     /// Why the global shortcut is not armed (usually: another app registered it first).
     pub hotkey_error: Mutex<Option<String>>,
+    /// The server the phone app talks to, while phone access is on.
+    pub phone: Mutex<Option<crate::phone::Server>>,
+    /// Why that server is not running although it should (usually: the port is taken).
+    pub phone_error: Mutex<Option<String>>,
 }
 
 pub fn set_engine_status(app: &AppHandle, state: &str, model_id: &str, message: &str) {

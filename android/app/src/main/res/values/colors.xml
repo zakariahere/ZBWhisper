@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Systems in Motion: graphite, cool white, one electric-blue signal. -->
+<resources>
+    <color name="graphite">#0B1018</color>
+    <color name="surface">#121926</color>
+    <color name="rule">#28354B</color>
+    <color name="text">#F5F7FB</color>
+    <color name="text_muted">#8C99AE</color>
+    <color name="signal">#315CFD</color>
+    <color name="logo_blue">#0875FF</color>
+    <color name="ok">#3DD68C</color>
+    <color name="danger">#FF5C6C</color>
+</resources>

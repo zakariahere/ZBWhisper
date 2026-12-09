@@ -11,6 +11,7 @@ mod llm;
 mod meetings;
 mod models;
 mod paste;
+mod phone;
 mod state;
 mod store;
 
@@ -63,8 +64,11 @@ fn snapshot(app: AppHandle, state: State<AppState>) -> Snapshot {
 }
 
 #[tauri::command]
-fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> CmdResult<Settings> {
+fn save_settings(app: AppHandle, state: State<AppState>, mut settings: Settings) -> CmdResult<Settings> {
     let previous = state.settings.lock().clone();
+    if settings.phone_access && settings.phone_key.is_empty() {
+        settings.phone_key = phone::new_key();
+    }
 
     // Also retry when the saved shortcut was unusable at startup.
     if settings.hotkey != previous.hotkey || state.hotkey_error.lock().is_some() {
@@ -78,6 +82,25 @@ fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> 
     if settings.model_id != previous.model_id {
         state::load_engine(&app);
     }
+    phone::apply(&app);
+    Ok(settings)
+}
+
+#[tauri::command]
+fn phone_status(app: AppHandle) -> phone::Status {
+    phone::status(&app)
+}
+
+/// Replace the phone key: the phone app has to be given the new one.
+#[tauri::command]
+fn phone_new_key(app: AppHandle, state: State<AppState>) -> CmdResult<Settings> {
+    let settings = {
+        let mut settings = state.settings.lock();
+        settings.phone_key = phone::new_key();
+        settings.clone()
+    };
+    store::write_json(&state.paths.settings(), &settings).map_err(err)?;
+    phone::apply(&app);
     Ok(settings)
 }
 
@@ -454,6 +477,8 @@ pub fn run() {
                 downloading: Mutex::new(HashSet::new()),
                 dictation: Mutex::new(None),
                 hotkey_error: Mutex::new(None),
+                phone: Mutex::new(None),
+                phone_error: Mutex::new(None),
             });
             *app.state::<AppState>().dictation.lock() = Some(dictation::spawn_controller(&handle));
 
@@ -493,6 +518,7 @@ pub fn run() {
             build_tray(&handle)?;
             dictation::create_overlay(&handle)?;
             state::load_engine(&handle);
+            phone::apply(&handle);
             // The window is created hidden. Launched by Windows at sign-in, it stays that
             // way: the app waits in the tray with the shortcut armed.
             if !autostart::launched_hidden() {
@@ -540,6 +566,8 @@ pub fn run() {
             llm_models,
             autostart_status,
             autostart_set,
+            phone_status,
+            phone_new_key,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ZBWhisper");

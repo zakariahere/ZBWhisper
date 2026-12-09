@@ -21,6 +21,9 @@ Built with Tauri 2 (Rust core, React UI) on the `@zakaria/brand-kit` Systems in 
 - **An opt-in training set**: keep your recordings next to their corrected text, ready for
   fine-tuning the speech model later.
 - **Open models**, downloaded once and run offline.
+- **Dictation from your phone** (Android): a floating bubble with the ZB mark. Hold it, talk,
+  let go; the PC writes the text over [Tailscale](https://tailscale.com) and it is typed into
+  the app you are in. See [Phone](#phone).
 
 | Dictionary | Models |
 |---|---|
@@ -38,6 +41,8 @@ less proven:
 - **Leave out fillers** was checked on three recordings, in English and French. It has not
   been tried on a meeting.
 - The language-model clean-up pass for dictations is untested.
+- The phone app works on one Samsung phone (Android 17), tried in WhatsApp. It is a debug
+  build, installed with `adb`, and has no tests of its own yet.
 - The installer is not code-signed.
 - The Dictation screenshot and the pipeline figure were made when Parakeet was the default.
 
@@ -183,6 +188,47 @@ Ollama, for example:
 ollama pull qwen3:8b
 ```
 
+## Phone
+
+The phone records; the PC does the rest. An Android app in [`android/`](android/README.md)
+shows a floating bubble over every app:
+
+- **Hold, talk, let go**: sent on release, like the desktop shortcut.
+- **Tap once**: recording runs until the next tap, for long dictations.
+- **Slide it right away**: moves the bubble; it snaps to the edge.
+
+The recording goes to ZBWhisper on the PC, which runs it through the same model, language,
+fillers setting and dictionary as a dictation made there. The text comes back and is typed
+at the cursor of the app you are in. Phone dictations show up in the PC's history, marked
+*From the phone*, where you can correct them like any other.
+
+```
+phone ──WAV──▶ Tailscale ──▶ PC :8765  POST /transcribe ──▶ Cohere Transcribe 2 ──▶ dictionary
+  ▲                                                                                  │
+  └──────────────────────────────── {"text": "…"} ◀──────────────────────────────────┘
+```
+
+**On the PC**, turn on **Settings → Phone → Allow my phone** (off by default). The section
+shows the address and a key to copy into the phone app. The server answers only devices on
+your Tailscale network (`100.64.0.0/10`) or the PC itself, and only requests that carry the
+key. Windows Firewall asks once whether to let it through.
+
+**Why Tailscale and not a public tunnel:** the two devices talk directly, encrypted end to
+end, and the PC is never reachable from the internet. Personal use is free.
+
+**On the phone**, the app needs the microphone, permission to draw over other apps, and an
+accessibility service (**ZBWhisper typing**) to put the text into other apps' fields. Google
+Play Protect blocks an app that asks for those when it is installed from a file, so install
+it from the PC over USB:
+
+```powershell
+cd android; .\gradlew.bat assembleDebug; adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+Building needs the Android SDK (Android Studio's, or the command-line tools) and a JDK 17 or
+newer; `adb` is in the SDK's `platform-tools` folder, and USB debugging must be on. Setup and the restricted-settings step for the accessibility service are in
+[android/README.md](android/README.md).
+
 ## Good to know
 
 - **Bluetooth microphones wake up slowly.** A headset can take over half a second before it
@@ -220,7 +266,9 @@ src-tauri/src/
   meetings.rs        Long recordings, transcribed as they arrive
   llm.rs             OpenAI-compatible client for notes and cleanup
   paste.rs           Clipboard and synthetic Ctrl+V
+  phone.rs           The phone app's endpoint: Tailscale-only, key-checked, one request at a time
   store.rs           Settings, history and meetings as JSON
+android/             The phone app (Kotlin, no libraries): bubble, recorder, text inserter
 docs/                Screenshots and the pipeline figure used in this file
 ```
 

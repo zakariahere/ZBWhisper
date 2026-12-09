@@ -24,6 +24,9 @@ const settings: Settings = {
   llmApiKey: '',
   meetingCaptureSystem: true,
   keepAudio: true,
+  phoneAccess: false,
+  phonePort: 8765,
+  phoneKey: '',
 }
 
 const models: ModelInfo[] = [
@@ -178,8 +181,21 @@ export function installMock() {
             hotkeyError: null,
             version: '0.1.0',
           } satisfies Snapshot
-        case 'save_settings':
-          return Object.assign(settings, args.settings)
+        case 'save_settings': {
+          const next = Object.assign(settings, args.settings)
+          if (next.phoneAccess && !next.phoneKey) next.phoneKey = crypto.randomUUID().replaceAll('-', '')
+          return next
+        }
+        case 'phone_status':
+          return {
+            running: settings.phoneAccess,
+            address: settings.phoneAccess ? `http://100.101.102.103:${settings.phonePort}` : null,
+            tailscale: true,
+            error: null,
+          }
+        case 'phone_new_key':
+          settings.phoneKey = crypto.randomUUID().replaceAll('-', '')
+          return settings
         case 'list_models':
           return models
         case 'list_inputs':

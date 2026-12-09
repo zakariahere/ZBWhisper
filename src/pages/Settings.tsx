@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Callout, DisplayHeadline, Kicker, SegmentedControl, TextField } from '@zakaria/brand-kit'
 import type { AppData } from '../App'
-import { api, message, on, type AutostartStatus, type Settings } from '../api'
+import { api, message, on, type AutostartStatus, type PhoneStatus, type Settings } from '../api'
 import { Row, Switch } from '../components/controls'
 import { hotkeyParts } from '../format'
 
@@ -15,11 +15,42 @@ export function SettingsPage({ data }: { data: AppData }) {
   const [llmState, setLlmState] = useState<{ tone: 'success' | 'danger' | 'mute'; text: string } | null>(null)
   const [checking, setChecking] = useState(false)
   const [autostart, setAutostart] = useState<AutostartStatus | null>(null)
+  const [phone, setPhone] = useState<PhoneStatus | null>(null)
+  const [showKey, setShowKey] = useState(false)
+  const [copied, setCopied] = useState<string | null>(null)
 
   useEffect(() => {
     api.listInputs().then(setInputs)
     api.autostartStatus().then(setAutostart)
   }, [])
+
+  // Tailscale can come up or drop while this page is open, so look again every few seconds.
+  useEffect(() => {
+    api.phoneStatus().then(setPhone)
+    if (!settings.phoneAccess) return
+    const timer = window.setInterval(() => api.phoneStatus().then(setPhone), 4000)
+    return () => window.clearInterval(timer)
+  }, [settings.phoneAccess, settings.phoneKey])
+
+  const copy = async (what: string, text: string) => {
+    try {
+      await api.copyText(text)
+      setCopied(what)
+      window.setTimeout(() => setCopied(null), 1600)
+    } catch (e) {
+      setError(message(e))
+    }
+  }
+
+  const newPhoneKey = async () => {
+    try {
+      const saved = await api.phoneNewKey()
+      await data.updateSettings({ phoneKey: saved.phoneKey })
+      setShowKey(true)
+    } catch (e) {
+      setError(message(e))
+    }
+  }
 
   const setStartWithWindows = async (enabled: boolean) => {
     try {
@@ -215,6 +246,57 @@ export function SettingsPage({ data }: { data: AppData }) {
             onChange={(v) => update({ restoreClipboard: v })}
           />
         </Row>
+      </section>
+
+      <section className="group">
+        <h2 className="group__title">Phone</h2>
+        <Row
+          title="Allow my phone"
+          hint="The phone app sends its recordings to this PC over Tailscale and gets the text back. Only your own devices can reach it, and only with the key."
+        >
+          <Switch label="Allow my phone to dictate through this PC" checked={settings.phoneAccess} onChange={(v) => update({ phoneAccess: v })} />
+        </Row>
+        {settings.phoneAccess && phone && (
+          <div className="phone">
+            {phone.error ? (
+              <Callout tone="danger" role="alert">
+                {phone.error}
+              </Callout>
+            ) : !phone.tailscale ? (
+              <Callout tone="mute" role="status">
+                Tailscale is not running on this PC. Install it, sign in, and the address shows up here.
+              </Callout>
+            ) : null}
+            <dl className="phone__pair">
+              <dt>Address</dt>
+              <dd>
+                <code>{phone.address ?? 'Waiting for Tailscale'}</code>
+                {phone.address && (
+                  <Button size="sm" variant="ghost" onClick={() => copy('address', phone.address!)}>
+                    {copied === 'address' ? 'Copied' : 'Copy'}
+                  </Button>
+                )}
+              </dd>
+              <dt>Key</dt>
+              <dd>
+                <code>{showKey ? settings.phoneKey : '•'.repeat(16)}</code>
+                <Button size="sm" variant="ghost" onClick={() => setShowKey(!showKey)}>
+                  {showKey ? 'Hide' : 'Show'}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => copy('key', settings.phoneKey)}>
+                  {copied === 'key' ? 'Copied' : 'Copy'}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={newPhoneKey}>
+                  New key
+                </Button>
+              </dd>
+            </dl>
+            <p className="group__note">
+              Phone dictations use the model, language, fillers setting and dictionary above, and show up in the
+              history with a phone mark.
+            </p>
+          </div>
+        )}
       </section>
 
       <section className="group">

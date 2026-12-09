@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ZBWhisper</string>
+    <string name="accessibility_label">ZBWhisper typing</string>
+    <string name="accessibility_description">Types what you dictate with the ZBWhisper bubble into the text field you are in. It reads the focused field only when you finish a dictation, and nothing else.</string>
+    <string name="bubble_description">ZBWhisper. Hold to dictate and let go to send, or tap to start and tap again to stop.</string>
+    <string name="notification_channel">Bubble</string>
+    <string name="notification_title">The ZBWhisper bubble is on</string>
+    <string name="notification_text">Hold the bubble, talk, let go. Your PC writes it.</string>
+    <string name="notification_stop">Stop</string>
+</resources>
