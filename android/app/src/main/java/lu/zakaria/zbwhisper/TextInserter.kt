@@ -32,14 +32,72 @@ class TextInserter : AccessibilityService() {
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    /** The last editable field that took focus or moved its cursor. Its text is not read here. */
+    private var lastField: AccessibilityNodeInfo? = null
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val source = event?.source ?: return
+        if (source.isEditable && source.packageName != packageName) lastField = source
+    }
 
     override fun onInterrupt() = Unit
 
+    /**
+     * The field to type into. Apps built from Android's own views answer `findFocus` directly.
+     * Browsers draw web pages themselves (Firefox through GeckoView, Chrome through its own
+     * renderer) and do not always: there the field is found by walking the windows for a
+     * focused editable node, or remembered from the last focus event it sent.
+     */
+    private fun findField(): AccessibilityNodeInfo? {
+        val direct = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if (direct != null && direct.isEditable) return direct
+
+        val walked = windows.asSequence()
+            .filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+            .mapNotNull { it.root }
+            .mapNotNull { focusedEditable(it, 0) }
+            .firstOrNull()
+        if (walked != null) return walked
+
+        val remembered = lastField?.takeIf { it.refresh() && it.isEditable && it.isFocused }
+        if (remembered != null) return remembered
+
+        // Some web fields say they are focused but not editable, yet accept text.
+        return direct?.takeIf { it.actionList.any { a -> a.id == AccessibilityNodeInfo.ACTION_SET_TEXT } }
+    }
+
+    private fun focusedEditable(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
+        if (node.isEditable && node.isFocused) return node
+        if (depth > 40) return null
+        for (i in 0 until node.childCount) {
+            val found = node.getChild(i)?.let { focusedEditable(it, depth + 1) }
+            if (found != null) return found
+        }
+        return null
+    }
+
+
+    /**
+     * Type the way a keyboard does, through the input connection of the editor that is active
+     * (Android 13+, `flagInputMethodEditor`). This reaches editors that show accessibility no
+     * text field at all: Samsung Notes' note page is a ScrollView with no set-text or paste
+     * action, and web pages in some browsers are alike. The user keeps their own keyboard.
+     */
+    private fun commitThroughInput(text: String): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 33) return false
+        val input = inputMethod ?: return false
+        val connection = input.currentInputConnection
+        if (!input.currentInputStarted || connection == null) return false
+        // The character just before the cursor decides whether a space goes first.
+        val before = connection.getSurroundingText(1, 0, 0)?.let { s ->
+            s.text.subSequence(0, s.selectionStart.coerceIn(0, s.text.length)).toString()
+        }.orEmpty()
+        connection.commitText(joinable(before, text), 1, null)
+        return true
+    }
+
     private fun insertText(text: String): Boolean {
-        // Searches every window, so the bubble being tapped does not matter.
-        val field = findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        if (!field.isEditable) return false
+        val field = findField() ?: return false
         // A password field reports dots, not its text: rewriting it would destroy it.
         if (field.isPassword) return paste(field, text)
 
@@ -101,7 +159,13 @@ class TextInserter : AccessibilityService() {
             get() = instance != null
 
         /** Type `text` at the cursor. False if there is no field to type into. Main thread. */
-        fun insert(text: String): Boolean = instance?.runCatching { insertText(text) }?.getOrDefault(false) ?: false
+        fun insert(text: String): Boolean {
+            val service = instance ?: return false
+            // The field route first: proven in WhatsApp, and it handles placeholders. Then the
+            // keyboard route, for editors that show accessibility no usable field.
+            return service.runCatching { insertText(text) }.getOrDefault(false) ||
+                service.runCatching { commitThroughInput(text) }.getOrDefault(false)
+        }
 
         /** A space between the existing text and the new sentence, unless one is there already. */
         fun joinable(before: String, text: String): String {

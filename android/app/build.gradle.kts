@@ -12,8 +12,8 @@ android {
         applicationId = "lu.zakaria.zbwhisper"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.1.4"
+        versionCode = 8
+        versionName = "0.1.7"
     }
 
     buildTypes {

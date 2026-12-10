@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only what typing needs: find the focused text field and put text in it. The service
-     listens to no events and reads nothing until the bubble hands it a transcript. -->
+<!-- Only what typing needs: find the focused text field and put text in it. Focus and cursor
+     events only tell the service which field is active, for browsers that do not answer
+     findFocus; field text is read only when the bubble hands it a transcript. The input
+     method flag lets it type at the cursor like a keyboard, in editors with no text field. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeViewFocused"
+    android:accessibilityEventTypes="typeViewFocused|typeViewTextSelectionChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagRetrieveInteractiveWindows"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagInputMethodEditor"
     android:canRetrieveWindowContent="true"
     android:description="@string/accessibility_description"
     android:notificationTimeout="100" />

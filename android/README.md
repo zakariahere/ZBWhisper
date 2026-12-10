@@ -23,7 +23,12 @@ Typing goes through an accessibility service, **ZBWhisper typing**. Android grey
 switch for apps that were not installed from the store. To allow it: **App info → ⋮ →
 Allow restricted settings**, then turn it on under **Accessibility → Installed apps**.
 
-Without it, the bubble still works: the text lands on the clipboard instead.
+It types in one of two ways. Where the app shows Android a text field (WhatsApp), the
+service writes into that field. Where it does not (Samsung Notes' note page, web pages in
+Firefox), it types at the cursor the way a keyboard does, through the input connection
+Android 13 and later give accessibility services. Your own keyboard stays in place.
+
+Without the service, the bubble still works: the text lands on the clipboard instead.
 
 ## How it works
 
@@ -33,7 +38,7 @@ Without it, the bubble still works: the text lands on the clipboard instead.
 | `BubbleView.kt` | The bubble: ZB mark on graphite, a ring that shows the state and your voice level |
 | `Recorder.kt` | 16 kHz mono 16-bit, the format the PC's model wants, wrapped as a WAV |
 | `ZbClient.kt` | `POST /transcribe` and `GET /health` against `src-tauri/src/phone.rs` |
-| `TextInserter.kt` | Accessibility service: puts the text at the cursor of the focused field |
+| `TextInserter.kt` | Accessibility service: writes into the focused field, or types at the cursor like a keyboard |
 | `MainActivity.kt` | Setup: address, key, permissions, start and stop |
 
 No libraries: AGP 9.1 with built-in Kotlin, Gradle 9.3.1, minimum Android 10.
