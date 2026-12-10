@@ -52,14 +52,20 @@ class TextInserter : AccessibilityService() {
         val direct = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (direct != null && direct.isEditable) return direct
 
-        val walked = windows.asSequence()
-            .filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+        // Only the app window that has input focus: in split screen or with a floating window,
+        // another app can hold a focused field too, and the dictation must not land there.
+        val inUse = windows.filter {
+            it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && (it.isFocused || it.isActive)
+        }
+        val inUseIds = inUse.map { it.id }.toSet()
+
+        val walked = inUse.asSequence()
             .mapNotNull { it.root }
             .mapNotNull { focusedEditable(it, 0) }
             .firstOrNull()
         if (walked != null) return walked
 
-        val remembered = lastField?.takeIf { it.refresh() && it.isEditable && it.isFocused }
+        val remembered = lastField?.takeIf { it.refresh() && it.isEditable && it.isFocused && it.windowId in inUseIds }
         if (remembered != null) return remembered
 
         // Some web fields say they are focused but not editable, yet accept text.
